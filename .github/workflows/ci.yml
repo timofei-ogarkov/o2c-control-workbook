@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      # Recalculation tests must run in CI, not be skipped.
+      REQUIRE_LIBREOFFICE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install LibreOffice (headless recalculation)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Generate data and build workbook
+        run: |
+          python src/generate_data.py
+          python src/build_workbook.py
+      - name: Committed data and workbook are up to date
+        run: git diff --exit-code -- data output/O2C_Workbook.xlsx
+      - name: SQL controls
+        run: python src/sql_checks.py
+      - name: Tests
+        run: pytest -q
+      - name: Workbook controls after recalculation
+        run: python src/recalc.py
