@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import argparse
 import csv
-from datetime import date
+import re
+import zipfile
+from datetime import date, datetime
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -31,6 +33,7 @@ DEFAULT_OUT = ROOT / "output" / "O2C_Workbook.xlsx"
 REPORT_DATE = date(2026, 11, 30)
 FX_TO_EUR = {"EUR": 1.0, "GBP": 1.15}  # fixed month-end rate, an assumption
 BUCKETS = ["Current", "1-30", "31-60", "61-90", "90+"]
+FIXED_STAMP = f"{REPORT_DATE.isoformat()}T00:00:00Z"
 TOL = "0.005"  # half a cent: tolerance for comparing money totals
 
 # Styles
@@ -674,7 +677,8 @@ class Builder:
             ws[f"D{r}"].number_format = MONEY if expected == "0.00" else "0"
             ws[f"E{r}"] = expected
             ws[f"E{r}"].alignment = Alignment(horizontal="right")
-            ws[f"F{r}"] = "=" + test.format(r=r)
+            # IFERROR: a broken input (e.g. #N/A from an unknown currency) must show FAIL.
+            ws[f"F{r}"] = f"=IFERROR({test.format(r=r)},FALSE)"
             ws[f"G{r}"] = f'=IF(F{r},"PASS","FAIL")'
             ws[f"G{r}"].font = BOLD
             ws[f"C{r}"].alignment = Alignment(wrap_text=True, vertical="top")
@@ -709,9 +713,38 @@ class Builder:
         # without cached results.
         self.wb.calculation = CalcProperties(fullCalcOnLoad=True)
         self.wb.active = 0
+        stamp = datetime(REPORT_DATE.year, REPORT_DATE.month, REPORT_DATE.day)
+        self.wb.properties.creator = "o2c-control-workbook"
+        self.wb.properties.created = stamp
+        self.wb.properties.modified = stamp
         out.parent.mkdir(parents=True, exist_ok=True)
         self.wb.save(out)
+        make_reproducible(out)
         return out
+
+
+def make_reproducible(path: Path) -> None:
+    """Rewrite the .xlsx zip with fixed entry timestamps.
+
+    openpyxl stamps every zip entry with the current time, so two builds of the
+    same data differ byte for byte. Fixed timestamps make the committed workbook
+    reproducible: rebuilding it leaves `git status` clean.
+    """
+    with zipfile.ZipFile(path) as src:
+        entries = [(info.filename, src.read(info.filename)) for info in src.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as dst:
+        for name, data in entries:
+            if name == "docProps/core.xml":
+                # openpyxl sets "modified" to the save time; pin it to the report date.
+                data = re.sub(
+                    rb"(<dcterms:modified[^>]*>)[^<]*(</dcterms:modified>)",
+                    rb"\g<1>" + FIXED_STAMP.encode() + rb"\g<2>",
+                    data,
+                )
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            dst.writestr(info, data)
 
 
 def build(data_dir: Path = DEFAULT_DATA, out: Path = DEFAULT_OUT) -> Path:
