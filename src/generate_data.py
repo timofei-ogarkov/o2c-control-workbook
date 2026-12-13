@@ -253,9 +253,12 @@ def make_payments(
         # after the report date.
         dates = []
         for _ in parts:
+            earliest = min(inv.invoice_date + timedelta(days=1), REPORT_DATE)
             target = inv.due_date + timedelta(days=rng.randint(-20, 25))
-            d = min(max(target, inv.invoice_date + timedelta(days=1)), REPORT_DATE)
-            dates.append(d)
+            if target > REPORT_DATE:
+                # Paid early: any day between the invoice and the report date.
+                target = _rand_date(rng, earliest, REPORT_DATE)
+            dates.append(max(target, earliest))
         dates.sort()
         for amount, d in zip(parts, dates):
             payments.append(
