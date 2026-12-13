@@ -379,14 +379,14 @@ class Builder:
         ws[f"H{memo}"].number_format = MONEY
 
         chk = memo + 2
-        self.aging_check_cell = f"Aging!$C${chk}"
+        self.aging_check_cell = f"Aging!$I${chk}"
         ws[f"A{chk}"] = "Control"
         ws[f"A{chk}"].font = BOLD
         ws[f"B{chk}"] = "Buckets + Disputed = total open balances"
-        ws[f"C{chk}"] = f"=ABS(SUM(C{tot}:H{tot})-SUM({ob_eur}))<{TOL}"
-        ws[f"C{chk}"].font = BOLD
-        ws.conditional_formatting.add(f"C{chk}", CellIsRule(operator="equal", formula=["TRUE"], fill=GREEN_FILL))
-        ws.conditional_formatting.add(f"C{chk}", CellIsRule(operator="equal", formula=["FALSE"], fill=RED_FILL))
+        ws[f"I{chk}"] = f"=ABS(SUM(C{tot}:H{tot})-SUM({ob_eur}))<{TOL}"
+        ws[f"I{chk}"].font = BOLD
+        ws.conditional_formatting.add(f"I{chk}", CellIsRule(operator="equal", formula=["TRUE"], fill=GREEN_FILL))
+        ws.conditional_formatting.add(f"I{chk}", CellIsRule(operator="equal", formula=["FALSE"], fill=RED_FILL))
 
         ws.freeze_panes = "C6"
         widths(ws, {"A": 12, "B": 30, "C": 13, "D": 13, "E": 13, "F": 13, "G": 13, "H": 13, "I": 14, "J": 10})
@@ -513,11 +513,12 @@ class Builder:
     def weekly_status(self):
         ws = self.wb["Weekly_Status"]
         title(ws, "Weekly AR status (EUR)")
-        ws["A2"] = "Week"
+        ws["A2"] = "Week from"
         ws["B2"] = "=WeekStart"
-        ws["C2"] = "=ReportDate"
+        ws["A3"] = "Week to (report date)"
+        ws["B3"] = "=ReportDate"
         ws["B2"].number_format = DATE
-        ws["C2"].number_format = DATE
+        ws["B3"].number_format = DATE
 
         a_first, a_last = self.aging_rows
         tot = self.aging_total_row
@@ -567,6 +568,7 @@ class Builder:
         for k in range(1, 11):
             r = top + k
             ws[f"A{r}"] = k
+            ws[f"A{r}"].alignment = Alignment(horizontal="center")
             ws[f"G{r}"] = f"=MATCH(LARGE({key},A{r}),{key},0)"
             for c, src in (("B", "A"), ("C", "B"), ("D", "I"), ("E", "G"), ("F", "H")):
                 ws[f"{c}{r}"] = f"=INDEX(Aging!${src}${a_first}:${src}${a_last},$G{r})"
@@ -585,8 +587,8 @@ class Builder:
 
         # Roll-forward block, used by control 1.
         rf = 20
-        ws[f"A{rf - 1}"] = "AR roll-forward for the month (EUR)"
-        ws[f"A{rf - 1}"].font = BOLD
+        ws[f"B{rf - 1}"] = "AR roll-forward for the month (EUR)"
+        ws[f"B{rf - 1}"].font = BOLD
         inv_eur, inv_d = self.inv("H"), self.inv("C")
         pay_eur, pay_d = self.pay("G"), self.pay("C")
         cred_eur, cred_d = self.cred("H"), self.cred("C")
@@ -603,18 +605,18 @@ class Builder:
              f"=SUMIFS({pay_eur},{pay_d},{after},{pay_d},{tonow})"),
             ("- Credit notes issued in the month",
              f"=SUMIFS({cred_eur},{cred_d},{after},{cred_d},{tonow})"),
-            ("Expected closing AR", f"=B{rf}+B{rf + 1}-B{rf + 2}-B{rf + 3}"),
+            ("Expected closing AR", f"=D{rf}+D{rf + 1}-D{rf + 2}-D{rf + 3}"),
             ("Closing AR per Open_Balances (sum of net balances)", f"=SUM({self.ob('P')})"),
-            ("Difference", f"=B{rf + 4}-B{rf + 5}"),
+            ("Difference", f"=D{rf + 4}-D{rf + 5}"),
         ]
         for k, (label, formula) in enumerate(rows):
-            ws[f"A{rf + k}"] = label
-            ws[f"B{rf + k}"] = formula
-            ws[f"B{rf + k}"].number_format = MONEY
-        for c in "AB":
+            ws[f"C{rf + k}"] = label
+            ws[f"D{rf + k}"] = formula
+            ws[f"D{rf + k}"].number_format = MONEY
+        for c in "CD":
             ws[f"{c}{rf + 4}"].font = BOLD
             ws[f"{c}{rf + 4}"].border = THIN_TOP
-        diff = f"B{rf + 6}"
+        diff = f"D{rf + 6}"
 
         tot = self.aging_total_row
         a_first, a_last = self.aging_rows
@@ -676,12 +678,14 @@ class Builder:
             ws[f"D{r}"] = formula
             ws[f"D{r}"].number_format = MONEY if expected == "0.00" else "0"
             ws[f"E{r}"] = expected
-            ws[f"E{r}"].alignment = Alignment(horizontal="right")
             # IFERROR: a broken input (e.g. #N/A from an unknown currency) must show FAIL.
             ws[f"F{r}"] = f"=IFERROR({test.format(r=r)},FALSE)"
             ws[f"G{r}"] = f'=IF(F{r},"PASS","FAIL")'
             ws[f"G{r}"].font = BOLD
-            ws[f"C{r}"].alignment = Alignment(wrap_text=True, vertical="top")
+            for c in "ABCDEFG":
+                ws[f"{c}{r}"].alignment = Alignment(
+                    wrap_text=(c == "C"), vertical="top",
+                    horizontal="right" if c == "E" else None)
         last = first + len(controls) - 1
         self.controls_rows = (first, last)
         s = last + 2
@@ -697,7 +701,7 @@ class Builder:
         ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"FAIL"'], fill=RED_FILL))
         ws.conditional_formatting.add(f"D{s + 1}", CellIsRule(operator="equal", formula=['"ALL PASS"'], fill=GREEN_FILL))
         ws.conditional_formatting.add(f"D{s + 1}", CellIsRule(operator="notEqual", formula=['"ALL PASS"'], fill=RED_FILL))
-        widths(ws, {"A": 34, "B": 30, "C": 60, "D": 14, "E": 10, "F": 9, "G": 9})
+        widths(ws, {"A": 5, "B": 32, "C": 60, "D": 14, "E": 10, "F": 9, "G": 9})
 
     # ---------------------------------------------------------------------
     def build(self, out: Path) -> Path:
@@ -712,6 +716,12 @@ class Builder:
         # Ask Excel to recalculate everything on open: openpyxl stores formulas
         # without cached results.
         self.wb.calculation = CalcProperties(fullCalcOnLoad=True)
+        for ws in self.wb.worksheets:
+            # Print each sheet landscape, one page wide.
+            ws.page_setup.orientation = "landscape"
+            ws.page_setup.fitToWidth = 1
+            ws.page_setup.fitToHeight = 0
+            ws.sheet_properties.pageSetUpPr.fitToPage = True
         self.wb.active = 0
         stamp = datetime(REPORT_DATE.year, REPORT_DATE.month, REPORT_DATE.day)
         self.wb.properties.creator = "o2c-control-workbook"

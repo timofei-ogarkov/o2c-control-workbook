@@ -72,7 +72,7 @@ def test_all_ten_controls_pass(values):
 def test_aging_control_row_is_true(values):
     ws = values["Aging"]
     row = next(r for r in range(1, ws.max_row + 1) if ws[f"A{r}"].value == "Control")
-    assert ws[f"C{row}"].value is True
+    assert ws[f"I{row}"].value is True
 
 
 def test_no_formula_errors_anywhere(values):
@@ -104,11 +104,11 @@ def test_excel_figures_match_sql(values, sql):
 def test_rollforward_matches_sql(values, sql):
     ws = values["Controls"]
     rf = sql["rollforward"]
-    assert ws["B20"].value == pytest.approx(rf["opening"], abs=0.005)
-    assert ws["B21"].value == pytest.approx(rf["invoiced"], abs=0.005)
-    assert ws["B22"].value == pytest.approx(rf["paid"], abs=0.005)
-    assert ws["B23"].value == pytest.approx(rf["credited"], abs=0.005)
-    assert ws["B25"].value == pytest.approx(rf["closing_per_ledger"], abs=0.005)
+    assert ws["D20"].value == pytest.approx(rf["opening"], abs=0.005)
+    assert ws["D21"].value == pytest.approx(rf["invoiced"], abs=0.005)
+    assert ws["D22"].value == pytest.approx(rf["paid"], abs=0.005)
+    assert ws["D23"].value == pytest.approx(rf["credited"], abs=0.005)
+    assert ws["D25"].value == pytest.approx(rf["closing_per_ledger"], abs=0.005)
 
 
 def test_open_balance_statuses_match_sql(values, sql):
