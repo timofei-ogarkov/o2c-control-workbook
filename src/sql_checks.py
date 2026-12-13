@@ -153,6 +153,10 @@ def controls(con: sqlite3.Connection) -> list[dict]:
         JOIN open_balances ob ON ob.invoice_id = d.invoice_id
         WHERE d.status = 'open'""")
     aging_disputed = scalar(con, "SELECT SUM(disputed) FROM aging")
+    # An invoice without an FX rate cannot be valued in EUR. Excel shows #N/A
+    # and the aging tie-out fails; mirror that instead of silently dropping it.
+    if scalar(con, "SELECT COUNT(*) FROM open_balances WHERE rate IS NULL"):
+        aging_total = float("nan")
 
     checks = [
         ("AR roll-forward", rollforward(con)["difference"], "money"),
