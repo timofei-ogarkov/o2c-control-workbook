@@ -26,7 +26,9 @@ jobs:
           python src/generate_data.py
           python src/build_workbook.py
       - name: Committed data and workbook are up to date
-        run: git diff --exit-code -- data output/O2C_Workbook.xlsx
+        run: |
+          git diff --exit-code -- data
+          python tools/xlsx_same.py output/O2C_Workbook.xlsx
       - name: SQL controls
         run: python src/sql_checks.py
       - name: Tests
