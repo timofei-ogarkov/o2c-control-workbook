@@ -158,12 +158,6 @@ and the recalculation.
 - The workbook is sized to the data at build time; new rows need a rebuild.
 - LibreOffice is used for automated recalculation; Excel itself is not run in CI.
 
-## AI-assisted workflow
-
-Built with AI assistance (Claude). Data rules, sheet design, controls, tests and
-verification were reviewed by hand; the control results were confirmed by
-recalculating the workbook and comparing it with the SQL cross-check.
-
 ## License
 
 MIT
